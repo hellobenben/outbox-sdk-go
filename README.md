@@ -18,7 +18,16 @@ import (
 go get 192.168.1.63/yaozai/outbox/outbox-sdk@v0.1.0
 ```
 
-私有模块需配置 `GOPRIVATE=insitpace.com`，并将 Git 解析指向 GitLab 仓库（见各消费方 CI）。
+私有模块需配置 `GOPRIVATE=192.168.1.63`（若不用 `go.mod` replace）。
+
+消费方 `go.mod` 通过 replace 指向 SDK 源码目录（本地 worktree 或 CI 克隆路径）：
+
+```go
+require 192.168.1.63/yaozai/outbox/outbox-sdk v0.1.0
+replace 192.168.1.63/yaozai/outbox/outbox-sdk => ../../../outbox-sdk/master
+```
+
+CI 在 `go mod download` 前克隆 SDK 到 `../../../outbox-sdk/master`（相对消费方仓库根目录）。
 
 ## Producer：同事务写入 local 表
 
