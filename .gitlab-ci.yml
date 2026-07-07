@@ -1,0 +1,21 @@
+# CI runs on upstream merges only; block pipelines on personal forks.
+workflow:
+  rules:
+    - if: $CI_PROJECT_NAMESPACE == "yaozai/outbox"
+    - when: never
+
+stages:
+  - test
+
+variables:
+  GO_VERSION: "1.25"
+
+test:
+  stage: test
+  tags:
+    - golang
+  image: golang:${GO_VERSION}-alpine
+  script:
+    - export GOPROXY=https://goproxy.cn,direct
+    - go test ./...
+    - go vet ./...
