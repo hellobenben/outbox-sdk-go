@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"192.168.1.63/yaozai/outbox/outbox-sdk/uuidv7"
+	"github.com/hellobenben/outbox-sdk/uuidv7"
 )
 
 type Config struct {

@@ -9,7 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"192.168.1.63/yaozai/outbox/outbox-sdk/uuidv7"
+	"github.com/hellobenben/outbox-sdk/uuidv7"
 )
 
 var ErrInvalidInput = errors.New("invalid save input")

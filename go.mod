@@ -1,4 +1,4 @@
-module 192.168.1.63/yaozai/outbox/outbox-sdk
+module github.com/hellobenben/outbox-sdk
 
 go 1.25.0
 

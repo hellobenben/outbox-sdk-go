@@ -2,32 +2,41 @@
 
 Go SDK for Outbox Phase 2：业务库 local 写入与 Consumer Confirm。
 
-Module path：`192.168.1.63/yaozai/outbox/outbox-sdk`
+Module path：`github.com/hellobenben/outbox-sdk`  
+仓库：<https://github.com/hellobenben/outbox-sdk>
 
 ## 引用
 
 ```go
 import (
-    "192.168.1.63/yaozai/outbox/outbox-sdk/local"
-    "192.168.1.63/yaozai/outbox/outbox-sdk/confirm"
-    "192.168.1.63/yaozai/outbox/outbox-sdk/consumer"
+    "github.com/hellobenben/outbox-sdk/local"
+    "github.com/hellobenben/outbox-sdk/confirm"
+    "github.com/hellobenben/outbox-sdk/consumer"
 )
 ```
 
+## 安装
+
+公开仓库，直接 `go get`（公网 proxy 即可）：
+
 ```bash
-go get 192.168.1.63/yaozai/outbox/outbox-sdk@v0.1.0
+go env -w GOPROXY=https://goproxy.cn,direct
+go get github.com/hellobenben/outbox-sdk@v0.1.0
 ```
 
-私有模块需配置 `GOPRIVATE=192.168.1.63`（若不用 `go.mod` replace）。
-
-消费方 `go.mod` 通过 replace 指向 SDK 源码目录（本地 worktree 或 CI 克隆路径）：
+在 `go.mod` 中：
 
 ```go
-require 192.168.1.63/yaozai/outbox/outbox-sdk v0.1.0
-replace 192.168.1.63/yaozai/outbox/outbox-sdk => ../../../outbox-sdk/master
+require github.com/hellobenben/outbox-sdk v0.1.0
 ```
 
-CI 在 `go mod download` 前克隆 SDK 到 `../../../outbox-sdk/master`（相对消费方仓库根目录）。
+PowerShell 请加引号：
+
+```powershell
+go get 'github.com/hellobenben/outbox-sdk@v0.1.0'
+```
+
+**同时开发 SDK 与消费方**（vrspace-workspace 多 worktree）：使用仓库根目录 `go.work`，Go 会优先用本地 `worktrees/outbox-sdk/master`，无需改 `go.mod`。
 
 ## Producer：同事务写入 local 表
 

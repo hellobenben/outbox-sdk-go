@@ -1,7 +1,7 @@
-# CI runs on upstream merges only; block pipelines on personal forks.
+# 主仓库已迁至 GitHub；本文件仅作镜像/遗留 CI 参考。
+# https://github.com/hellobenben/outbox-sdk
 workflow:
   rules:
-    - if: $CI_PROJECT_NAMESPACE == "yaozai/outbox"
     - when: never
 
 stages:

@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"192.168.1.63/yaozai/outbox/outbox-sdk/confirm"
-	"192.168.1.63/yaozai/outbox/outbox-sdk/internal/testfixtures"
+	"github.com/hellobenben/outbox-sdk/confirm"
+	"github.com/hellobenben/outbox-sdk/internal/testfixtures"
 )
 
 type mockDelivery struct {

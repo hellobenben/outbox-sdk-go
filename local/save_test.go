@@ -8,7 +8,7 @@ import (
 	gmysql "gorm.io/driver/mysql"
 	"gorm.io/gorm"
 
-	"192.168.1.63/yaozai/outbox/outbox-sdk/internal/testfixtures"
+	"github.com/hellobenben/outbox-sdk/internal/testfixtures"
 )
 
 func TestSaveValidation(t *testing.T) {

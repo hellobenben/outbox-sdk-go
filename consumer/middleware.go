@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"192.168.1.63/yaozai/outbox/outbox-sdk/confirm"
-	"192.168.1.63/yaozai/outbox/outbox-sdk/uuidv7"
+	"github.com/hellobenben/outbox-sdk/confirm"
+	"github.com/hellobenben/outbox-sdk/uuidv7"
 )
 
 type Acknowledger interface {
