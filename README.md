@@ -38,7 +38,7 @@ go get 'github.com/hellobenben/outbox-sdk@v0.1.0'
 
 **同时开发 SDK 与消费方**（vrspace-workspace 多 worktree）：使用仓库根目录 `go.work`，Go 会优先用本地 `worktrees/outbox-sdk/master`，无需改 `go.mod`。
 
-## Producer：同事务写入 local 表
+## Producer：同事务写入 local 表（gorm）
 
 ```go
 err := db.Transaction(func(tx *gorm.DB) error {
@@ -51,6 +51,25 @@ err := db.Transaction(func(tx *gorm.DB) error {
     })
 })
 ```
+
+## Producer：同事务写入 local 表（go-zero sqlx.Session）
+
+```go
+eventID, err := uuidv7.New()
+// ...
+err = model.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
+    // ... 业务写入 ...
+    return local.SaveSession(ctx, session, local.SaveInput{
+        EventID:       eventID,
+        EventType:     "data:room:post:dev:vrspace",
+        Payload:       payloadJSON,
+        SourceService: "vr-space-api-edge",
+        SourceDB:      "vr_space",
+    })
+})
+```
+
+`SaveSession` 接受实现 `ExecCtx` 的最小接口，与 `sqlx.Session` 兼容。
 
 ## Consumer：Confirm Client
 

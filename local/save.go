@@ -47,8 +47,16 @@ type eventLocalPO struct {
 func (eventLocalPO) TableName() string { return "outbox_event_local" }
 
 func Save(ctx context.Context, tx *gorm.DB, in SaveInput) error {
-	if err := validate(in); err != nil {
+	row, err := buildRow(in)
+	if err != nil {
 		return err
+	}
+	return tx.WithContext(ctx).Create(&row).Error
+}
+
+func buildRow(in SaveInput) (eventLocalPO, error) {
+	if err := validate(in); err != nil {
+		return eventLocalPO{}, err
 	}
 	maxRetry := in.MaxRetryCount
 	if maxRetry <= 0 {
@@ -58,7 +66,7 @@ func Save(ctx context.Context, tx *gorm.DB, in SaveInput) error {
 	if createdAt.IsZero() {
 		createdAt = time.Now()
 	}
-	row := eventLocalPO{
+	return eventLocalPO{
 		EventID:        in.EventID,
 		EventType:      in.EventType,
 		Payload:        in.Payload,
@@ -70,8 +78,7 @@ func Save(ctx context.Context, tx *gorm.DB, in SaveInput) error {
 		SourceDB:       in.SourceDB,
 		CreatedAt:      createdAt,
 		SyncStatus:     "pending_sync",
-	}
-	return tx.WithContext(ctx).Create(&row).Error
+	}, nil
 }
 
 func validate(in SaveInput) error {
