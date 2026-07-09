@@ -2,8 +2,32 @@
 
 Go SDK for Outbox Phase 2：业务库 local 写入与 Consumer Confirm。
 
-Module path：`github.com/hellobenben/outbox-sdk`  
-仓库：<https://github.com/hellobenben/outbox-sdk>
+- Module：`github.com/hellobenben/outbox-sdk`
+- 仓库：<https://github.com/hellobenben/outbox-sdk>
+
+## 安装
+
+```bash
+go get github.com/hellobenben/outbox-sdk@v0.2.0
+```
+
+在 `go.mod` 中：
+
+```go
+require github.com/hellobenben/outbox-sdk v0.2.0
+```
+
+国内环境可配置 proxy（可选）：
+
+```bash
+go env -w GOPROXY=https://goproxy.cn,direct
+```
+
+PowerShell 中 `go get` 带版本号时请加引号：
+
+```powershell
+go get 'github.com/hellobenben/outbox-sdk@v0.2.0'
+```
 
 ## 引用
 
@@ -12,31 +36,9 @@ import (
     "github.com/hellobenben/outbox-sdk/local"
     "github.com/hellobenben/outbox-sdk/confirm"
     "github.com/hellobenben/outbox-sdk/consumer"
+    "github.com/hellobenben/outbox-sdk/uuidv7"
 )
 ```
-
-## 安装
-
-公开仓库，直接 `go get`（公网 proxy 即可）：
-
-```bash
-go env -w GOPROXY=https://goproxy.cn,direct
-go get github.com/hellobenben/outbox-sdk@v0.1.0
-```
-
-在 `go.mod` 中：
-
-```go
-require github.com/hellobenben/outbox-sdk v0.1.0
-```
-
-PowerShell 请加引号：
-
-```powershell
-go get 'github.com/hellobenben/outbox-sdk@v0.1.0'
-```
-
-**同时开发 SDK 与消费方**（vrspace-workspace 多 worktree）：使用仓库根目录 `go.work`，Go 会优先用本地 `worktrees/outbox-sdk/master`，无需改 `go.mod`。
 
 ## Producer：同事务写入 local 表（gorm）
 
@@ -61,10 +63,10 @@ err = model.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) err
     // ... 业务写入 ...
     return local.SaveSession(ctx, session, local.SaveInput{
         EventID:       eventID,
-        EventType:     "data:room:post:dev:vrspace",
+        EventType:     "event-type-a",
         Payload:       payloadJSON,
-        SourceService: "vr-space-api-edge",
-        SourceDB:      "vr_space",
+        SourceService: "service-a",
+        SourceDB:      "source-db-name",
     })
 })
 ```
@@ -104,6 +106,7 @@ wrapped := consumer.Wrap(client, "order-consumer", func(ctx context.Context, eve
 
 | SDK 版本 | 说明 |
 |----------|------|
-| v0.1.0   | Phase 1 Confirm 契约（`publishId` 必填）、local.Save、consumer.Wrap |
+| v0.2.0   | `local.SaveSession`（sqlx.Session）、`uuidv7.New` |
+| v0.1.0   | Phase 1 Confirm 契约（`publishId` 必填）、`local.Save`、`consumer.Wrap` |
 
 与 outbox-server Confirm API 版本对齐；SDK minor 变更表示契约变更。
