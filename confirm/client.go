@@ -79,7 +79,7 @@ func (c *Client) Confirm(ctx context.Context, req Request) error {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("confirm failed status %d: %s", resp.StatusCode, string(b))
+		return &StatusError{StatusCode: resp.StatusCode, Body: string(b)}
 	}
 	return nil
 }

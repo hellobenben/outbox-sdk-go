@@ -2,6 +2,7 @@ package confirm
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -42,5 +43,24 @@ func TestConfirmFailureStatus(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error")
+	}
+	var se *StatusError
+	if !errors.As(err, &se) || se.StatusCode != http.StatusBadRequest {
+		t.Fatalf("want StatusError 400, got %v", err)
+	}
+	if IsTerminal(err) {
+		t.Fatal("400 must not be terminal")
+	}
+}
+
+func TestConfirmIsTerminal(t *testing.T) {
+	if !IsTerminal(&StatusError{StatusCode: http.StatusNotFound}) {
+		t.Fatal("404 should be terminal")
+	}
+	if !IsTerminal(&StatusError{StatusCode: http.StatusConflict}) {
+		t.Fatal("409 should be terminal")
+	}
+	if IsTerminal(errors.New("network")) {
+		t.Fatal("plain error must not be terminal")
 	}
 }

@@ -96,4 +96,5 @@ AMQP 属性：`MessageId = event_id`（推荐）
 
 - [x] Go client：`Confirm(ctx, eventID, publishID, service, msg)` — 见 `confirm` 包
 - [x] Go client：Consumer 中间件自动 Confirm — 见 `consumer` 包
+- [x] Go client：毒消息哨兵错误 `consumer.ErrPoisonPayload`；`Wrap` 识别后 Confirm(false)+Ack；Confirm 404/409 用 `confirm.IsTerminal` 丢弃
 - [x] 业务侧 outbox_event_local 写入 helper — 见 `local` 包
