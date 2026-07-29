@@ -71,6 +71,38 @@ err = model.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) err
 
 `SaveSession` 接受实现 `ExecCtx` 的最小接口，与 `sqlx.Session` 兼容。
 
+## Producer：批量写入（同事务、整批同生共死）
+
+一次同步写多条 local 事件时，使用 `SaveBatch` / `SaveSessionBatch`：
+
+1. **先整批入参校验**（与单条相同：UUID v7 `EventID`、非空 `EventType`/`Payload`/`SourceService`/`SourceDB`），任一失败则**不执行任何 INSERT**。
+2. 再一次 multi-INSERT；DB 失败返回 error，由调用方事务回滚 → **写入侧整批同生共死**。
+3. 空切片为 no-op（返回 `nil`）。
+4. **投递仍按单事件**：Ingestor / Publisher / Confirm 不因批量写入而变成整批发货。
+
+需要与业务数据同生共死时：把 Batch 放进**同一事务**，且**不要吞掉**返回的 error。
+
+```go
+// gorm
+err := db.Transaction(func(tx *gorm.DB) error {
+    // ... 业务写入 ...
+    return local.SaveBatch(ctx, tx, []local.SaveInput{
+        {EventID: id1, EventType: "sync.item", Payload: p1, SourceService: "sync-svc", SourceDB: "biz"},
+        {EventID: id2, EventType: "sync.item", Payload: p2, SourceService: "sync-svc", SourceDB: "biz"},
+    })
+})
+```
+
+```go
+// go-zero sqlx.Session
+err = model.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
+    // ... 业务写入 ...
+    return local.SaveSessionBatch(ctx, session, inputs)
+})
+```
+
+适用量级：几十条；超大批次请调用方自行拆分，避免触及 `max_allowed_packet`。
+
 ## Consumer：Confirm Client
 
 ```go
@@ -105,5 +137,15 @@ wrapped := consumer.Wrap(client, "order-consumer", func(ctx context.Context, eve
 | SDK 版本 | 说明 |
 |----------|------|
 | v0.1.0   | Phase 1 Confirm 契约（`publishId` 必填）、local.Save、consumer.Wrap |
+| v0.2.0   | `local.SaveSession`、`uuidv7.New`（sqlx Producer） |
+| v0.3.0   | `consumer.ErrPoisonPayload` 与 Wrap 毒消息处理 |
+| v0.4.0   | `local.SaveBatch` / `SaveSessionBatch`（写入侧批量原子插入，非 BREAKING） |
 
-与 outbox-server Confirm API 版本对齐；SDK minor 变更表示契约变更。
+本变更为**兼容新增 API**，建议发 **v0.4.0**（minor）。与 outbox-server Confirm API 版本对齐；SDK minor 中破坏性契约变更需在发布说明中标明。
+
+Tag 示例：
+
+```bash
+git tag v0.4.0
+git push upstream v0.4.0   # 或按团队发布流程推送到官方仓
+```
