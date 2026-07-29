@@ -54,6 +54,31 @@ func Save(ctx context.Context, tx *gorm.DB, in SaveInput) error {
 	return tx.WithContext(ctx).Create(&row).Error
 }
 
+// SaveBatch inserts multiple local outbox rows in the caller's transaction.
+// Empty inputs is a no-op. All inputs are validated before any INSERT.
+func SaveBatch(ctx context.Context, tx *gorm.DB, inputs []SaveInput) error {
+	if len(inputs) == 0 {
+		return nil
+	}
+	rows, err := buildRows(inputs)
+	if err != nil {
+		return err
+	}
+	return tx.WithContext(ctx).Create(&rows).Error
+}
+
+func buildRows(inputs []SaveInput) ([]eventLocalPO, error) {
+	rows := make([]eventLocalPO, 0, len(inputs))
+	for i, in := range inputs {
+		row, err := buildRow(in)
+		if err != nil {
+			return nil, fmt.Errorf("inputs[%d]: %w", i, err)
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
 func buildRow(in SaveInput) (eventLocalPO, error) {
 	if err := validate(in); err != nil {
 		return eventLocalPO{}, err

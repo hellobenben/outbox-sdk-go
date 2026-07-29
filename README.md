@@ -8,13 +8,13 @@ Go SDK for Outbox Phase 2：业务库 local 写入与 Consumer Confirm。
 ## 安装
 
 ```bash
-go get github.com/hellobenben/outbox-sdk@v0.3.0
+go get github.com/hellobenben/outbox-sdk@v0.4.0
 ```
 
 在 `go.mod` 中：
 
 ```go
-require github.com/hellobenben/outbox-sdk v0.3.0
+require github.com/hellobenben/outbox-sdk v0.4.0
 ```
 
 国内环境可配置 proxy（可选）：
@@ -26,7 +26,7 @@ go env -w GOPROXY=https://goproxy.cn,direct
 PowerShell 中 `go get` 带版本号时请加引号：
 
 ```powershell
-go get 'github.com/hellobenben/outbox-sdk@v0.3.0'
+go get 'github.com/hellobenben/outbox-sdk@v0.4.0'
 ```
 
 ## 引用
@@ -72,6 +72,38 @@ err = model.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) err
 ```
 
 `SaveSession` 接受实现 `ExecCtx` 的最小接口，与 `sqlx.Session` 兼容。
+
+## Producer：批量写入（同事务、整批同生共死）
+
+一次同步写多条 local 事件时，使用 `SaveBatch` / `SaveSessionBatch`：
+
+1. **先整批入参校验**（与单条相同：UUID v7 `EventID`、非空 `EventType`/`Payload`/`SourceService`/`SourceDB`），任一失败则**不执行任何 INSERT**。
+2. 再一次 multi-INSERT；DB 失败返回 error，由调用方事务回滚 → **写入侧整批同生共死**。
+3. 空切片为 no-op（返回 `nil`）。
+4. **投递仍按单事件**：Ingestor / Publisher / Confirm 不因批量写入而变成整批发货。
+
+需要与业务数据同生共死时：把 Batch 放进**同一事务**，且**不要吞掉**返回的 error。
+
+```go
+// gorm
+err := db.Transaction(func(tx *gorm.DB) error {
+    // ... 业务写入 ...
+    return local.SaveBatch(ctx, tx, []local.SaveInput{
+        {EventID: id1, EventType: "sync.item", Payload: p1, SourceService: "sync-svc", SourceDB: "biz"},
+        {EventID: id2, EventType: "sync.item", Payload: p2, SourceService: "sync-svc", SourceDB: "biz"},
+    })
+})
+```
+
+```go
+// go-zero sqlx.Session
+err = model.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
+    // ... 业务写入 ...
+    return local.SaveSessionBatch(ctx, session, inputs)
+})
+```
+
+适用量级：几十条；超大批次请调用方自行拆分，避免触及 `max_allowed_packet`。
 
 ## Consumer：Confirm Client
 
@@ -136,8 +168,9 @@ if errors.Is(err, consumer.ErrPoisonPayload) {
 
 | SDK 版本 | 说明 |
 |----------|------|
+| v0.4.0   | `local.SaveBatch` / `SaveSessionBatch`（写入侧批量原子插入，非 BREAKING） |
 | v0.3.0   | `consumer.ErrPoisonPayload`、`IsPoisonJSONError`；`Wrap` 毒消息 Confirm(false)+Ack；`confirm.StatusError` / `IsTerminal` |
 | v0.2.0   | `local.SaveSession`（sqlx.Session）、`uuidv7.New` |
 | v0.1.0   | Phase 1 Confirm 契约（`publishId` 必填）、`local.Save`、`consumer.Wrap` |
 
-与 outbox-server Confirm API 版本对齐；SDK minor 变更表示契约变更。
+兼容新增 API 以 minor 发布。与 outbox-server Confirm API 版本对齐；破坏性契约变更须在发布说明中标明。
