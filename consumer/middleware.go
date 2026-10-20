@@ -28,6 +28,10 @@ func Wrap(client *confirm.Client, service string, handler HandlerFunc) func(ctx 
 			_ = d.Nack(false, true)
 			return err
 		}
+		if target, ok := headerString(d.Headers(), "consumer_service"); ok && target != service {
+			_ = d.Nack(false, false)
+			return fmt.Errorf("consumer_service %s does not match %s", target, service)
+		}
 		if handler != nil {
 			if err := handler(ctx, eventID, eventType); err != nil {
 				if errors.Is(err, ErrPoisonPayload) {
@@ -89,6 +93,21 @@ func parseHeaders(headers map[string]any) (eventID, publishID, eventType string,
 		return "", "", "", fmt.Errorf("invalid or missing event_id, publish_id, or event_type headers")
 	}
 	return eventID, publishID, eventType, nil
+}
+
+func headerString(headers map[string]any, key string) (string, bool) {
+	if headers == nil {
+		return "", false
+	}
+	v, ok := headers[key]
+	if !ok || v == nil {
+		return "", false
+	}
+	s, ok := v.(string)
+	if !ok || s == "" {
+		return "", false
+	}
+	return s, true
 }
 
 func truncate(s string, n int) string {

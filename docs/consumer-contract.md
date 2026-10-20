@@ -22,6 +22,7 @@ Content-Type: application/json
   "eventId": "<headers.event_id>",
   "publishId": "<headers.publish_id>",
   "consumerService": "finance-service",
+  "sdkVersion": "v0.1.0",
   "result": true,
   "message": "optional; required when result=false"
 }
@@ -31,7 +32,8 @@ Content-Type: application/json
 |------|------|------|
 | eventId | 是 | UUID v7，与 Header `event_id` 完全一致 |
 | publishId | 是 | UUID v7，与 Header `publish_id` 完全一致 |
-| consumerService | 是 | 固定服务注册名 |
+| consumerService | 是 | 固定服务注册名，同一 eventId 按该字段分别确认 |
+| sdkVersion | 否 | SDK 自动填写的模块版本；缺省时服务端不覆盖已保存版本 |
 | result | 是 | `true` 成功；`false` 业务确定性失败 |
 | message | result=false 时必填 | 错误说明 |
 
@@ -79,6 +81,18 @@ Content-Type: application/json
 
 默认策略：**超时只告警，不自动 Republish**；由运维在 Dashboard 确认后调用 Admin retry。
 
+## 多个订阅者
+
+同一 `event_id` 可以投递给多个 `consumerService`。每个订阅者使用自己的 `publish_id`，并各自调用 Confirm。
+
+- 没有 Header `consumer_service` 时，按本进程的 `consumerService` 确认，行为与单订阅者一致。
+- Header `consumer_service` 存在且与本进程不一致时，Nack 且不 requeue，禁止执行业务、禁止 Confirm。
+- 重复确认同一 `(eventId, consumerService)` 返回 200，不覆盖首次 `consumed_at`。
+
+## Confirm 的 sdkVersion
+
+SDK 在 Confirm 请求里自动带上 `sdkVersion`，值来自构建信息中的模块 `github.com/hellobenben/outbox-sdk`。读不到版本时发送 `unknown`。调用方不能覆盖该字段。服务端缺省该字段时仍接受确认；长度超过 64 时返回 400 且不改变投递状态。
+
 ## MQ Headers（Publisher 注入）
 
 | Header | 说明 |
@@ -87,6 +101,7 @@ Content-Type: application/json
 | event_type | 事件类型 |
 | publish_id | 本次物理投递 ID（UUID v7，Publisher 生成） |
 | publish_attempt | 该事件第几次投递（int） |
+| consumer_service | 按订阅者投递时存在；与本进程不一致则 Nack 且不 Confirm |
 | trace_id | 可选，链路追踪 ID |
 | idempotency_key | 可选，幂等键 |
 

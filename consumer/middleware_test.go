@@ -29,6 +29,52 @@ func (m *mockDelivery) Nack(_ bool, requeue bool) error {
 	return nil
 }
 
+func TestMiddlewareMismatchedConsumerNacksWithoutConfirm(t *testing.T) {
+	called := false
+	handled := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	client := confirm.NewClient(confirm.Config{BaseURL: srv.URL})
+	d := &mockDelivery{headers: map[string]any{
+		"event_id": testfixtures.EventID1, "publish_id": testfixtures.PublishID1, "event_type": "t",
+		"consumer_service": "finance-consumer",
+	}}
+	wrapped := Wrap(client, "play-consumer", func(context.Context, string, string) error {
+		handled = true
+		return nil
+	})
+	if err := wrapped(context.Background(), d); err == nil {
+		t.Fatal("expected mismatch error")
+	}
+	if called || handled || d.acked || !d.nacked || d.requeue {
+		t.Fatalf("called=%v handled=%v acked=%v nacked=%v requeue=%v", called, handled, d.acked, d.nacked, d.requeue)
+	}
+}
+
+func TestMiddlewareMatchingConsumerConfirms(t *testing.T) {
+	confirmed := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		confirmed = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	client := confirm.NewClient(confirm.Config{BaseURL: srv.URL})
+	d := &mockDelivery{headers: map[string]any{
+		"event_id": testfixtures.EventID1, "publish_id": testfixtures.PublishID1, "event_type": "t",
+		"consumer_service": "play-consumer",
+	}}
+	wrapped := Wrap(client, "play-consumer", nil)
+	if err := wrapped(context.Background(), d); err != nil {
+		t.Fatal(err)
+	}
+	if !confirmed || !d.acked {
+		t.Fatalf("confirmed=%v acked=%v", confirmed, d.acked)
+	}
+}
+
 func TestMiddlewareInvalidHeadersNack(t *testing.T) {
 	client := confirm.NewClient(confirm.Config{BaseURL: "http://example.com"})
 	d := &mockDelivery{headers: map[string]any{"event_id": "x"}}

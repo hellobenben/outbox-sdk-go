@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -57,6 +58,7 @@ func (c *Client) Confirm(ctx context.Context, req Request) error {
 		"eventId":         req.EventID,
 		"publishId":       req.PublishID,
 		"consumerService": req.ConsumerService,
+		"sdkVersion":      sdkVersion(),
 		"result":          req.Result,
 		"message":         req.Message,
 	})
@@ -82,4 +84,32 @@ func (c *Client) Confirm(ctx context.Context, req Request) error {
 		return &StatusError{StatusCode: resp.StatusCode, Body: string(b)}
 	}
 	return nil
+}
+
+func sdkVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "unknown"
+	}
+	const modulePath = "github.com/hellobenben/outbox-sdk"
+	version := ""
+	if info.Main.Path == modulePath {
+		version = info.Main.Version
+	} else {
+		for _, dep := range info.Deps {
+			if dep.Path != modulePath {
+				continue
+			}
+			if dep.Replace != nil {
+				version = dep.Replace.Version
+			} else {
+				version = dep.Version
+			}
+			break
+		}
+	}
+	if strings.TrimSpace(version) == "" {
+		return "unknown"
+	}
+	return version
 }
