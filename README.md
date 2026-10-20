@@ -8,13 +8,13 @@ Go SDK for Outbox Phase 2：业务库 local 写入与 Consumer Confirm。
 ## 安装
 
 ```bash
-go get github.com/hellobenben/outbox-sdk@v0.4.0
+go get github.com/hellobenben/outbox-sdk@v1.0.0
 ```
 
 在 `go.mod` 中：
 
 ```go
-require github.com/hellobenben/outbox-sdk v0.4.0
+require github.com/hellobenben/outbox-sdk v1.0.0
 ```
 
 国内环境可配置 proxy（可选）：
@@ -26,7 +26,7 @@ go env -w GOPROXY=https://goproxy.cn,direct
 PowerShell 中 `go get` 带版本号时请加引号：
 
 ```powershell
-go get 'github.com/hellobenben/outbox-sdk@v0.4.0'
+go get 'github.com/hellobenben/outbox-sdk@v1.0.0'
 ```
 
 ## 引用
@@ -136,6 +136,10 @@ wrapped := consumer.Wrap(client, "order-consumer", func(ctx context.Context, eve
 
 `consumer.Delivery` 接口需暴露 Headers 与 Ack/Nack。
 
+Confirm 会自动带上 `sdkVersion`，值来自构建信息里模块 `github.com/hellobenben/outbox-sdk` 的版本；读不到时发送 `unknown`。调用方不能覆盖该字段。
+
+消息 Header 含有 `consumer_service` 且与 `Wrap` 的服务名不一致时，Nack 且不 Confirm、不执行业务。没有该 Header 时保持原有确认流程。同一 `event_id` 按 `consumerService` 分别确认。
+
 ### 毒消息（Poison payload）
 
 Handler 返回（或 wrap）`consumer.ErrPoisonPayload` 时，`Wrap` 会：
@@ -168,6 +172,7 @@ if errors.Is(err, consumer.ErrPoisonPayload) {
 
 | SDK 版本 | 说明 |
 |----------|------|
+| v1.0.0   | Confirm 自动上报 `sdkVersion`；`Wrap` 在 Header `consumer_service` 与本进程不一致时 Nack 且不 Confirm |
 | v0.4.0   | `local.SaveBatch` / `SaveSessionBatch`（写入侧批量原子插入，非 BREAKING） |
 | v0.3.0   | `consumer.ErrPoisonPayload`、`IsPoisonJSONError`；`Wrap` 毒消息 Confirm(false)+Ack；`confirm.StatusError` / `IsTerminal` |
 | v0.2.0   | `local.SaveSession`（sqlx.Session）、`uuidv7.New` |
