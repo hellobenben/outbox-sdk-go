@@ -1,4 +1,4 @@
-module github.com/hellobenben/outbox-sdk
+module github.com/hellobenben/outbox-sdk-go
 
 go 1.25.0
 

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hellobenben/outbox-sdk/protocol"
+	"github.com/hellobenben/outbox-sdk-go/protocol"
 	"gorm.io/gorm"
 )
 

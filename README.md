@@ -5,7 +5,7 @@ application injects its own configuration, GORM database/transaction, clock and
 cancellation. There is no service executable, no runtime config file and no
 implicit global state in this module.
 
-- Module: `github.com/hellobenben/outbox-sdk`
+- Module: `github.com/hellobenben/outbox-sdk-go`
 - Go: 1.25
 
 ## Packages
@@ -24,11 +24,11 @@ SQL contract.
 ## 安装
 
 ```bash
-go get github.com/hellobenben/outbox-sdk
+go get github.com/hellobenben/outbox-sdk-go
 ```
 
 ```go
-require github.com/hellobenben/outbox-sdk v2.0.0
+require github.com/hellobenben/outbox-sdk-go v2.0.0
 ```
 
 国内环境可配置 proxy（可选）：
@@ -44,8 +44,8 @@ Commit / Rollback，也不在事务内做任何远程 I/O。
 
 ```go
 import (
-    "github.com/hellobenben/outbox-sdk/producer"
-    "github.com/hellobenben/outbox-sdk/protocol"
+    "github.com/hellobenben/outbox-sdk-go/producer"
+    "github.com/hellobenben/outbox-sdk-go/protocol"
 )
 
 router, _ := protocol.NewRouter([]protocol.Target{
@@ -87,8 +87,8 @@ Inbox 仓储。
 
 ```go
 import (
-    "github.com/hellobenben/outbox-sdk/consumer"
-    "github.com/hellobenben/outbox-sdk/protocol"
+    "github.com/hellobenben/outbox-sdk-go/consumer"
+    "github.com/hellobenben/outbox-sdk-go/protocol"
 )
 
 type myRepo struct{ consumer.PostgresRepository } // 见 docs/POSTGRESQL.md

@@ -3,7 +3,7 @@ package protocol_test
 import (
 	"testing"
 
-	"github.com/hellobenben/outbox-sdk/protocol"
+	"github.com/hellobenben/outbox-sdk-go/protocol"
 )
 
 func TestSnapshotOrderingKeepsIndependentIncrementalFacts(t *testing.T) {

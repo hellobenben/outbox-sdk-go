@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hellobenben/outbox-sdk/producer"
-	"github.com/hellobenben/outbox-sdk/protocol"
+	"github.com/hellobenben/outbox-sdk-go/producer"
+	"github.com/hellobenben/outbox-sdk-go/protocol"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )

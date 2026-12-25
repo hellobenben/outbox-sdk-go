@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hellobenben/outbox-sdk/protocol"
+	"github.com/hellobenben/outbox-sdk-go/protocol"
 )
 
 func TestRouterExactSourceRouteAndVersion(t *testing.T) {
