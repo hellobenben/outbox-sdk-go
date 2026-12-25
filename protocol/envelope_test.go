@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hellobenben/outbox-sdk/protocol"
+	"github.com/hellobenben/outbox-sdk-go/protocol"
 )
 
 func validEnvelope() protocol.Envelope {

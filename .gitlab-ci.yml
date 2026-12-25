@@ -1,5 +1,5 @@
 # 主仓库已迁至 GitHub；本文件仅作镜像/遗留 CI 参考。
-# https://github.com/hellobenben/outbox-sdk
+# https://github.com/hellobenben/outbox-sdk-go
 workflow:
   rules:
     - when: never

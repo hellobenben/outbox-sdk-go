@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hellobenben/outbox-sdk/protocol"
+	"github.com/hellobenben/outbox-sdk-go/protocol"
 )
 
 func testRouter(t *testing.T) *protocol.Router {
