@@ -1,20 +1,34 @@
 # outbox-sdk
 
-Go SDK for Outbox Phase 2：业务库 local 写入与 Consumer Confirm。
+Go SDK for the Outbox event relay and consume paths. It is a **library**: the host
+application injects its own configuration, GORM database/transaction, clock and
+cancellation. There is no service executable, no runtime config file and no
+implicit global state in this module.
 
-- Module：`github.com/hellobenben/outbox-sdk`
-- 仓库：<https://github.com/hellobenben/outbox-sdk>
+- Module: `github.com/hellobenben/outbox-sdk`
+- Go: 1.25
+
+## Packages
+
+| Package | Responsibility |
+| --- | --- |
+| `protocol` | Immutable v1 event envelope (decode/marshal), static topology router and snapshot classification. |
+| `producer` | Writes events into the host-owned `outbox_event` table via a host GORM transaction. |
+| `consumer` | Iggy consumption loop with transactional Inbox, manual offset commit and quarantine/recovery. |
+| `uuidv7` | UUID v7 generation and validation. |
+
+See [docs/PROJECT_ARCHITECTURE.md](docs/PROJECT_ARCHITECTURE.md) for the module
+layout and dependency rules, and [docs/POSTGRESQL.md](docs/POSTGRESQL.md) for the
+SQL contract.
 
 ## 安装
 
 ```bash
-go get github.com/hellobenben/outbox-sdk@v1.0.0
+go get github.com/hellobenben/outbox-sdk
 ```
 
-在 `go.mod` 中：
-
 ```go
-require github.com/hellobenben/outbox-sdk v1.0.0
+require github.com/hellobenben/outbox-sdk v2.0.0
 ```
 
 国内环境可配置 proxy（可选）：
@@ -23,159 +37,135 @@ require github.com/hellobenben/outbox-sdk v1.0.0
 go env -w GOPROXY=https://goproxy.cn,direct
 ```
 
-PowerShell 中 `go get` 带版本号时请加引号：
+## Producer：随宿主事务写事件
 
-```powershell
-go get 'github.com/hellobenben/outbox-sdk@v1.0.0'
-```
-
-## 引用
+生产端把事件写入宿主已有的 GORM 事务，与业务写入同生共死。SDK **不** Begin /
+Commit / Rollback，也不在事务内做任何远程 I/O。
 
 ```go
 import (
-    "github.com/hellobenben/outbox-sdk/local"
-    "github.com/hellobenben/outbox-sdk/confirm"
-    "github.com/hellobenben/outbox-sdk/consumer"
-    "github.com/hellobenben/outbox-sdk/uuidv7"
+    "github.com/hellobenben/outbox-sdk/producer"
+    "github.com/hellobenben/outbox-sdk/protocol"
 )
+
+router, _ := protocol.NewRouter([]protocol.Target{
+    {Source: "order-service", EventType: "order.created", Versions: []uint64{1}},
+})
+writer, _ := producer.NewWriter(router)
+
+err := db.Transaction(func(tx *gorm.DB) error {
+    // ... 业务写入 ...
+    return writer.Write(ctx, tx, protocol.Envelope{
+        EventID:        eventID, // UUID v7，调用方预生成
+        EventType:      "order.created",
+        EventVersion:   1,
+        Source:         "order-service",
+        SubjectID:      orderID,
+        CorrelationID:  orderID,
+        OccurredAt:     time.Now().UTC().Format(time.RFC3339Nano),
+        Payload:        []byte(`{"orderId":"123"}`),
+    })
+})
 ```
 
-## Producer：同事务写入 local 表（gorm）
+批量写入：
 
 ```go
 err := db.Transaction(func(tx *gorm.DB) error {
-    return local.Save(ctx, tx, local.SaveInput{
-        EventID:       eventID, // UUID v7，调用方预生成
-        EventType:     "order.created",
-        Payload:       `{"orderId":"123"}`,
-        SourceService: "order-service",
-        SourceDB:      "order_db",
-    })
+    return writer.WriteBatch(ctx, tx, []protocol.Envelope{e1, e2})
 })
 ```
 
-## Producer：同事务写入 local 表（go-zero sqlx.Session）
+`WriteRaw` / `WriteRawBatch` 接受原始信封字节，供重试复用。相同 `event_id`
+复用相同字节是幂等的；相同 `event_id` 不同内容返回 `producer.ErrEventConflict`，
+绝不覆盖原行。
+
+## Consumer：Inbox 幂等消费与手动位点
+
+消费端由宿主注入 `consumer.Source`（Iggy 适配器）、事务运行器、路由、Handler 与
+Inbox 仓储。
 
 ```go
-eventID, err := uuidv7.New()
-// ...
-err = model.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
-    // ... 业务写入 ...
-    return local.SaveSession(ctx, session, local.SaveInput{
-        EventID:       eventID,
-        EventType:     "event-type-a",
-        Payload:       payloadJSON,
-        SourceService: "service-a",
-        SourceDB:      "source-db-name",
-    })
+import (
+    "github.com/hellobenben/outbox-sdk/consumer"
+    "github.com/hellobenben/outbox-sdk/protocol"
+)
+
+type myRepo struct{ consumer.PostgresRepository } // 见 docs/POSTGRESQL.md
+
+consumer, err := consumer.New(consumer.Config{
+    Group:                   "order-service",
+    MaxConcurrentPartitions: 4,
+    MaxRetries:              3,
+    RetryDelay:              2 * time.Second,
+    PollInterval:            100 * time.Millisecond,
+    AssignmentRefresh:       time.Minute,
+}, consumer.Dependencies{
+    Source:     myIggySource,          // 宿主实现的 consumer.Source
+    Transactor: consumer.TransactorFunc(func(ctx context.Context, fn func(*gorm.DB) error) error {
+        return db.WithContext(ctx).Transaction(fn)
+    }),
+    Router:     router,
+    Inbox:      consumer.NewPostgresRepository(),
+    Clock:      time.Now,
+    Handler: consumer.HandlerFunc(func(ctx context.Context, tx *gorm.DB, msg protocol.Message) error {
+        // 业务写入 + 派生事件均使用同一个 tx，原子提交
+        if err := tx.Exec("INSERT INTO ...").Error; err != nil { return err }
+        return writer.Write(ctx, tx, derived)
+    }),
 })
+if err := consumer.Run(ctx); err != nil { ... }
 ```
 
-`SaveSession` 接受实现 `ExecCtx` 的最小接口，与 `sqlx.Session` 兼容。
+Handler 返回可重试错误（默认）会回滚并退避重试；返回
+`consumer.Permanent(err)` 会回滚并持久隔离。位点只在本地事务提交后才用
+`Source.Commit` 提交到 Broker，Inbox 不保存“已提交进度”。
 
-## Producer：批量写入（同事务、整批同生共死）
-
-一次同步写多条 local 事件时，使用 `SaveBatch` / `SaveSessionBatch`：
-
-1. **先整批入参校验**（与单条相同：UUID v7 `EventID`、非空 `EventType`/`Payload`/`SourceService`/`SourceDB`），任一失败则**不执行任何 INSERT**。
-2. 再一次 multi-INSERT；DB 失败返回 error，由调用方事务回滚 → **写入侧整批同生共死**。
-3. 空切片为 no-op（返回 `nil`）。
-4. **投递仍按单事件**：Ingestor / Publisher / Confirm 不因批量写入而变成整批发货。
-
-需要与业务数据同生共死时：把 Batch 放进**同一事务**，且**不要吞掉**返回的 error。
+## 恢复
 
 ```go
-// gorm
+repo := consumer.NewPostgresRepository()
 err := db.Transaction(func(tx *gorm.DB) error {
-    // ... 业务写入 ...
-    return local.SaveBatch(ctx, tx, []local.SaveInput{
-        {EventID: id1, EventType: "sync.item", Payload: p1, SourceService: "sync-svc", SourceDB: "biz"},
-        {EventID: id2, EventType: "sync.item", Payload: p2, SourceService: "sync-svc", SourceDB: "biz"},
-    })
-})
-```
-
-```go
-// go-zero sqlx.Session
-err = model.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
-    // ... 业务写入 ...
-    return local.SaveSessionBatch(ctx, session, inputs)
-})
-```
-
-适用量级：几十条；超大批次请调用方自行拆分，避免触及 `max_allowed_packet`。
-
-## Consumer：Confirm Client
-
-```go
-client := confirm.NewClient(confirm.Config{
-    BaseURL: "http://outbox-server:8080",
-    APIKey:  "secret",
-})
-err := client.Confirm(ctx, confirm.Request{
-    EventID: eventID, PublishID: publishID,
-    ConsumerService: "order-consumer", Result: true, Message: "ok",
-})
-```
-
-## Consumer：中间件
-
-```go
-wrapped := consumer.Wrap(client, "order-consumer", func(ctx context.Context, eventID, eventType string) error {
-    // 业务逻辑；幂等命中可跳过副作用
-    if err := json.Unmarshal(body, &payload); err != nil {
-        if consumer.IsPoisonJSONError(err) {
-            return fmt.Errorf("%w: %v", consumer.ErrPoisonPayload, err)
-        }
-        return err // 可恢复失败 → Nack requeue
-    }
+    if _, err := repo.Repair(ctx, tx, consumer.RepairRequest{
+        Group: "order-service", Delivery: d, Operator: "ops", Reason: "fixed schema",
+    }); err != nil { return err }
     return nil
 })
-// 在 RabbitMQ 消费循环中：wrapped(ctx, deliveryAdapter)
 ```
 
-`consumer.Delivery` 接口需暴露 Headers 与 Ack/Nack。
-
-Confirm 会自动带上 `sdkVersion`，值来自构建信息里模块 `github.com/hellobenben/outbox-sdk` 的版本；读不到时发送 `unknown`。调用方不能覆盖该字段。
-
-消息 Header 含有 `consumer_service` 且与 `Wrap` 的服务名不一致时，Nack 且不 Confirm、不执行业务。没有该 Header 时保持原有确认流程。同一 `event_id` 按 `consumerService` 分别确认。
-
-### 毒消息（Poison payload）
-
-Handler 返回（或 wrap）`consumer.ErrPoisonPayload` 时，`Wrap` 会：
-
-1. `Confirm(result=false, message=错误摘要)`
-2. Confirm 2xx → Ack
-3. Confirm 404/409（`confirm.IsTerminal`）→ Ack 丢弃，禁止 requeue
-4. Confirm 5xx / 网络失败 → Nack(requeue)
-
-未使用 `Wrap`、自行调 Confirm 时，也可直接：
+Replay 会拒绝超出保留窗口的请求（`consumer.ErrRetentionWindow`）：
 
 ```go
-if errors.Is(err, consumer.ErrPoisonPayload) {
-    confErr := client.Confirm(ctx, confirm.Request{
-        EventID: eventID, PublishID: publishID,
-        ConsumerService: "order-consumer", Result: false, Message: truncate(err.Error(), 500),
-    })
-    if confErr == nil || confirm.IsTerminal(confErr) {
-        return d.Ack(false)
-    }
-    return d.Nack(false, true)
-}
+_, err := repo.Replay(ctx, tx, consumer.ReplayRequest{
+    Group: "order-service", Partition: p,
+    RequestedOffset: 10, OldestOffset: 5, // 宿主提供 Broker 最旧可读位点
+    Operator: "ops", Reason: "replay partition",
+})
 ```
 
-## 契约
+## 迁移：移除旧 Confirm / RabbitMQ / local API
 
-须符合 [docs/consumer-contract.md](./docs/consumer-contract.md)：`publish_id` 必填，Confirm 成功后才 Ack。
+本 SDK v2 是破坏性重构，移除以下 v1 公共 API 及其 MySQL / RabbitMQ / 中心 Confirm
+依赖：
+
+| 旧 API | 替代 |
+| --- | --- |
+| `confirm.Client` / `confirm.Request`（HTTP Confirm） | 消费侧 Inbox 事务提交，不再向中心回执 |
+| `consumer.Wrap` / `consumer.Delivery` / `consumer.ErrPoisonPayload` | `consumer.Consumer` + `consumer.Handler` |
+| `local.Save` / `local.SaveSession` / `local.SaveBatch`（gorm mysql） | `producer.Writer`（宿主 GORM 事务） |
+| RabbitMQ Ack/Nack、`publish_id`、`consumer_service` Header | Iggy 手动位点 `Source.Commit` |
+| `internal/testfixtures`、`docs/consumer-contract.md` | `protocol/testdata/v1` |
+
+迁移步骤：先按新契约建本地 `outbox_event` / `inbox_event` / `inbox_exception`
+表（见 `schema/postgresql/2026-12-24_001_outbox.sql`），把旧发布日志按原
+`event_id` 核对后导入，再切换生产/消费路径。旧 RabbitMQ 位点不能换算为 Iggy
+位点；旧 `sent` / `consumed` 记录不能直接当作新链路的成功或位点。
 
 ## 版本
 
 | SDK 版本 | 说明 |
-|----------|------|
-| v1.0.0   | Confirm 自动上报 `sdkVersion`；`Wrap` 在 Header `consumer_service` 与本进程不一致时 Nack 且不 Confirm |
-| v0.4.0   | `local.SaveBatch` / `SaveSessionBatch`（写入侧批量原子插入，非 BREAKING） |
-| v0.3.0   | `consumer.ErrPoisonPayload`、`IsPoisonJSONError`；`Wrap` 毒消息 Confirm(false)+Ack；`confirm.StatusError` / `IsTerminal` |
-| v0.2.0   | `local.SaveSession`（sqlx.Session）、`uuidv7.New` |
-| v0.1.0   | Phase 1 Confirm 契约（`publishId` 必填）、`local.Save`、`consumer.Wrap` |
+| --- | --- |
+| v2.0.0 | 重构：本地 outbox/inbox、宿主 GORM 事务、Iggy 手动位点；移除 Confirm/RabbitMQ/local |
+| v1.0.0 | Confirm 自动上报 `sdkVersion`（已移除） |
 
-兼容新增 API 以 minor 发布。与 outbox-server Confirm API 版本对齐；破坏性契约变更须在发布说明中标明。
+破坏性契约变更在发布说明中标明。当前产品尚未上线，未发布旧接口不做兼容分支。

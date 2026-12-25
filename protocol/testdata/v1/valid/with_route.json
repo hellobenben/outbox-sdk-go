@@ -1,0 +1,1 @@
+{"event_id":"0198f3d2-45d2-7abc-8def-1234567890ab","event_type":"call.succeeded","event_version":2,"source":"llm-gateway","subject_id":"call-123","subject_version":7,"correlation_id":"correlation-1","causation_id":"0198f3d2-45d2-7000-8000-000000000001","trace_id":"trace-1","route":"generation","occurred_at":"2026-12-24T01:02:03.123456789Z","payload":{"answer":"ok"}}

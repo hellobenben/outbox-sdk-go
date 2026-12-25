@@ -1,0 +1,1 @@
+{"event_id":"0198f3d2-45d2-7abc-8def-1234567890ab","event_type":"task.completed","event_version":1,"source":"worker","subject_id":"task-9","correlation_id":"correlation-9","route":"","occurred_at":"2026-12-24T01:02:03Z","payload":{}}
