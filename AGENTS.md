@@ -8,7 +8,7 @@ Standards: Go v2.0.1 428e3e152d30a097f80210aba0eb71385bc2b48f
 先读工作空间宪法与 Git 工作流；核实 engineering-standards 快照
 `v2.0.1` / `428e3e152d30a097f80210aba0eb71385bc2b48f`，按需读
 `golang/README.md`、共同规则 C01/C05、`golang/TESTING.md` 与本项目
-[架构映射](docs/PROJECT_ARCHITECTURE.md)。
+[项目映射][project]。
 
 ## 项目约束
 

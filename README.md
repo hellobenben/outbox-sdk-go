@@ -216,7 +216,7 @@ Semantics and errors:
   no business or outbox change is persisted.
 - Only the identity/raw/routing columns are written (`event_id`, `envelope`,
   `content_hash`, `event_type`, `source`, `subject_id`, `correlation_id`,
-  `route`, `event_version`, `occurred_at`, `stream`, `topic`). Relay-owned
+  `route`, `event_version`, `occurred_at`, `stream`, `topic`, `traceparent`, `tracestate`). Relay-owned
   columns stay at database defaults. Publishing to Iggy/relay workers are out of
   scope for this library.
 
@@ -550,3 +550,9 @@ positions.
 - [docs/PROJECT_ARCHITECTURE.md](docs/PROJECT_ARCHITECTURE.md) — module layout and dependency rules.
 - [docs/POSTGRESQL.md](docs/POSTGRESQL.md) — SQL contract and recovery audit columns.
 - [docs/TDD.md](docs/TDD.md) — test-first development evidence.
+
+## Consumer propagation
+
+Use keyed Delivery and Dependencies literals when upgrading. Map the original Iggy string entries into Delivery.Headers without collapsing duplicates. Represent a tracing field of the wrong type by an empty value. Keep the original Assignment, Position, Context and Body. Never derive tracing data from the envelope.
+
+Supply Dependencies.Scope to extract the validated fields in the host SDK. Empty values start an independent root. Return the derived context and a non-nil finisher. The callback covers Inbox, handler and commit and runs once per validated delivery attempt, including duplicates. Do not log headers, payloads or raw errors. The host retains transaction ownership and must inject the active context separately for any derived events.

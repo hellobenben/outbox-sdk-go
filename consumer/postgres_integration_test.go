@@ -52,6 +52,13 @@ func newPGConsumerFixture(t *testing.T, ctx context.Context) *pgConsumerFixture 
 	if err := reader.Exec(string(migration)).Error; err != nil {
 		t.Fatal(err)
 	}
+	metadata, err := os.ReadFile("../schema/postgresql/2026-12-31_001_event_source.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Exec(string(metadata)).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := reader.Exec("CREATE TABLE business_result (event_id uuid NOT NULL, value text NOT NULL)").Error; err != nil {
 		t.Fatal(err)
 	}

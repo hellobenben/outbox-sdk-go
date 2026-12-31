@@ -27,7 +27,8 @@ const insertBatchSize = 1000
 // supplied handle is already a transaction when the host needs atomicity with
 // its own business writes; the Writer never begins, commits or rolls it back.
 type Writer struct {
-	router *protocol.Router
+	router  *protocol.Router
+	sources map[string]Source
 }
 
 func NewWriter(router *protocol.Router) (*Writer, error) {
@@ -122,7 +123,10 @@ func (w *Writer) buildRows(raws [][]byte) ([]outboxEvent, error) {
 		}
 		seen[id] = raw
 		fingerprint := message.Fingerprint()
+		parent, state := w.sources[id].columns()
 		rows = append(rows, outboxEvent{
+			Traceparent:   parent,
+			Tracestate:    state,
 			EventID:       id,
 			Envelope:      message.OriginalBytes(),
 			ContentHash:   fingerprint[:],
@@ -148,7 +152,7 @@ func (w *Writer) verify(db *gorm.DB, rows []outboxEvent) error {
 		ids[i] = row.EventID
 	}
 	var stored []outboxEvent
-	if err := db.Where("event_id IN ?", ids).Find(&stored).Error; err != nil {
+	if err := db.Select("event_id", "envelope").Where("event_id IN ?", ids).Find(&stored).Error; err != nil {
 		return fmt.Errorf("outbox producer: verify batch: %w", err)
 	}
 	byID := make(map[string][]byte, len(stored))
@@ -172,6 +176,8 @@ func (w *Writer) verify(db *gorm.DB, rows []outboxEvent) error {
 // last_error, published_at, observation_version, reported_observation_version,
 // created_at, updated_at) are intentionally absent and left at their defaults.
 type outboxEvent struct {
+	Traceparent   *string   `gorm:"column:traceparent"`
+	Tracestate    *string   `gorm:"column:tracestate"`
 	EventID       string    `gorm:"column:event_id;type:uuid;primaryKey"`
 	Envelope      []byte    `gorm:"column:envelope"`
 	ContentHash   []byte    `gorm:"column:content_hash"`

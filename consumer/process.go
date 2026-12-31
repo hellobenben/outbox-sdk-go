@@ -12,12 +12,18 @@ import (
 // Process handles exactly one original delivery. It never starts a remote call
 // inside the database transaction and commits the broker position only after
 // the local transaction (or authorized quarantine) has committed.
-func (c *Consumer) Process(ctx context.Context, delivery Delivery) (Result, error) {
+func (c *Consumer) Process(ctx context.Context, delivery Delivery) (result Result, err error) {
 	if delivery.Assignment.ID == "" || delivery.Assignment.Partition != delivery.Position.Partition {
 		return Result{}, fmt.Errorf("%w: inconsistent delivery assignment and position", ErrInvalidConfig)
 	}
 	if err := c.source.Validate(ctx, delivery); err != nil {
 		return Result{}, err
+	}
+	if c.scope != nil {
+		parent, state := readSource(delivery.Headers)
+		scoped, finish := c.scope(ctx, parent, state)
+		ctx = scoped
+		defer func() { finish(result.Outcome, err) }()
 	}
 	message, err := protocol.Decode(delivery.Body)
 	if err != nil {

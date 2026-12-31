@@ -124,3 +124,7 @@ vendored 样例 `protocol/testdata/v1/{valid,invalid}/*` 与 schema
   `TestConsumerConcurrentDuplicateGroupIsolationAndConflict` 覆盖，待有 CGO 环境补跑。
 - 真实 Iggy 联验、跨语言互读（Rust/Go）、Relay 领取/写回与观测上报不在本库范围
   （归 outbox-service / Rust SDK 与 7.x 全量验收）。
+
+## 逐事件来源
+
+TestSourceOutsideEnvelope 和 TestAtomicSources 先因缺少 Source、WithSources 和独立列失败。加入宿主快照后，单元测试通过，原库表在真实写入时因缺少 traceparent 失败。升级生产者和派生事件夹具，隔离 PostgreSQL 重跑 go test -count=1 -v ./... 共 57 项通过。覆盖同键重放、来源快照、无效值、内容哈希、事务内可见性和回滚。执行方式见 docs/POSTGRESQL.md 及 AGENTS.md。

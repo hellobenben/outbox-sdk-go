@@ -1,0 +1,22 @@
+{
+  "builds": [
+    {
+      "name": "host",
+      "tags": []
+    }
+  ],
+  "packages": {
+    "consumer": {
+      "role": "infra"
+    },
+    "producer": {
+      "role": "infra"
+    },
+    "protocol": {
+      "role": "domain"
+    },
+    "uuidv7": {
+      "role": "infra"
+    }
+  }
+}
