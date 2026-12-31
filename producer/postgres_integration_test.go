@@ -43,6 +43,13 @@ func producerIntegration(t *testing.T, ctx context.Context) (host, independent *
 	if err := schemaDB.Exec(string(migration)).Error; err != nil {
 		t.Fatal(err)
 	}
+	metadata, err := os.ReadFile("../schema/postgresql/2026-12-31_001_event_source.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schemaDB.Exec(string(metadata)).Error; err != nil {
+		t.Fatal(err)
+	}
 	host, err = gorm.Open(postgres.Open(schemaDSN), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)

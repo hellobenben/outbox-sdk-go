@@ -46,6 +46,7 @@ type Delivery struct {
 	Assignment Assignment
 	Position   Position
 	Body       []byte
+	Headers    []Header
 }
 
 // Source owns group assignment, single-message polling and durable manual commits.
@@ -117,6 +118,7 @@ type Config struct {
 
 // Dependencies contains every external capability used by Consumer.
 type Dependencies struct {
+	Scope      Scope
 	Source     Source
 	Transactor Transactor
 	Router     *protocol.Router
@@ -126,6 +128,7 @@ type Dependencies struct {
 }
 
 type Consumer struct {
+	scope      Scope
 	config     Config
 	source     Source
 	transactor Transactor
@@ -142,7 +145,7 @@ func New(config Config, dependencies Dependencies) (*Consumer, error) {
 		dependencies.Handler == nil || dependencies.Inbox == nil || dependencies.Clock == nil {
 		return nil, fmt.Errorf("%w: group, bounds, timing and all dependencies are required", ErrInvalidConfig)
 	}
-	return &Consumer{config: config, source: dependencies.Source, transactor: dependencies.Transactor,
+	return &Consumer{scope: dependencies.Scope, config: config, source: dependencies.Source, transactor: dependencies.Transactor,
 		router: dependencies.Router, handler: dependencies.Handler, inbox: dependencies.Inbox, now: dependencies.Clock}, nil
 }
 

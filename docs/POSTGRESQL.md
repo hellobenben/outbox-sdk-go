@@ -18,8 +18,14 @@
 
 ## outbox_event（生产端）
 
+宿主将可写 schema 放在 search_path 首位，在原表建成后执行 `schema/postgresql/2026-12-31_001_event_source.sql`。使用 outbox-service 管理的业务库时由服务迁移统一执行，并复核角色。仅给生产者插入和验证、Relay 读取的必要权限。两个可空 text 列 traceparent 和 tracestate 分别限制为 55 和最多 512 字节。旧行保持 NULL，来源随事件删除，回退旧写入程序可保留列。
+
+宿主在进入事务前按事件 ID 收集可信 SDK 注入的值，通过 `Writer.WithSources` 生成该批次专用的写入器，沿用原单写、批写和事务方法。缺失或不合法的可选来源不阻止写入。不可使用信封 trace_id 充当父级。重放保留原行，不修改信封、内容哈希或已保存来源。
+
 | 列 | 类型 | 说明 |
 | --- | --- | --- |
+| `traceparent` | `text` | 受控来源，允许为空 |
+| `tracestate` | `text` | 仅在具有合法来源时可选 |
 | `event_id` | `uuid PRIMARY KEY` | 信封 event_id，唯一身份 |
 | `envelope` | `bytea NOT NULL` | 原始信封字节，重发复用、绝不改写 |
 | `content_hash` | `bytea NOT NULL` | 信封内容 SHA-256（32 字节） |
@@ -42,9 +48,9 @@
 | `reported_observation_version` | `bigint NOT NULL DEFAULT 0` | Relay 已上报观测版本 |
 | `created_at` / `updated_at` | `timestamptz NOT NULL DEFAULT now()` | 数据库默认 |
 
-SDK 只写入身份/信封/路由列：`event_id`、`envelope`、`content_hash`、`event_type`、
+SDK 写入身份、信封、路由和可选来源列，包括 `event_id`、`envelope`、`content_hash`、`event_type`、
 `source`、`subject_id`、`correlation_id`、`route`、`event_version`、`occurred_at`、
-`stream`、`topic`；其余 Relay 管理列保持数据库默认值。插入使用
+`stream`、`topic`、`traceparent`、`tracestate`。其余 Relay 管理列保持数据库默认值。插入使用
 `ON CONFLICT (event_id) DO NOTHING`，随后回读并比对 `envelope`；相同字节幂等，
 不同字节返回 `producer.ErrEventConflict`，绝不覆盖。
 

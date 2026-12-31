@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
+	"encoding/hex"
 )
 
 var ErrInvalidEnvelope = errors.New("outbox protocol: invalid envelope")
@@ -128,11 +128,33 @@ func (e Envelope) Validate() error {
 func invalid(reason string) error { return fmt.Errorf("%w: %s", ErrInvalidEnvelope, reason) }
 
 func validUUIDv7(value string) bool {
-	id, err := uuid.Parse(value)
-	return err == nil && id.Version() == 7 && id.Variant() == uuid.RFC4122
+	id, ok := parseUUID(value)
+	return ok && id[6]>>4 == 7 && id[8]&0xc0 == 0x80
 }
 
-func validUUID(value string) bool {
-	_, err := uuid.Parse(value)
-	return err == nil
+func validUUID(value string) bool { _, ok := parseUUID(value); return ok }
+
+// Preserve the original parser's compact, canonical, URN and wrapped forms.
+func parseUUID(value string) (id [16]byte, ok bool) {
+	switch len(value) {
+	case 45:
+		if !strings.EqualFold(value[:9], "urn:uuid:") {
+			return id, false
+		}
+		value = value[9:]
+	case 38:
+		value = value[1:37]
+	case 32:
+		_, err := hex.Decode(id[:], []byte(value))
+		return id, err == nil
+	case 36:
+	default:
+		return id, false
+	}
+	if value[8] != '-' || value[13] != '-' || value[18] != '-' || value[23] != '-' {
+		return id, false
+	}
+	compact := value[:8] + value[9:13] + value[14:18] + value[19:23] + value[24:]
+	_, err := hex.Decode(id[:], []byte(compact))
+	return id, err == nil
 }
